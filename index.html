@@ -101,6 +101,18 @@
     <link id="apple-icon" rel="apple-touch-icon" href="icon-180.png">
     <link id="favicon" rel="icon" type="image/svg+xml" href="">
     <link rel="manifest" href="manifest.webmanifest">
+    <script>
+    // VentiunGo Heladería: app instalable con su ícono rosa
+    if (window.FDC_HEL) { try {
+        var hb = location.origin + location.pathname.replace(/[^/]*$/, '');
+        if (!window.FDC_SLUG) document.querySelector('link[rel="manifest"]').href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify({
+            name: 'VentiunGo', short_name: 'VentiunGo', description: 'Tu heladería online: tus clientes eligen sabores y toppings y el pedido te llega por WhatsApp.',
+            id: hb, start_url: hb, scope: hb, display: 'standalone', orientation: 'portrait', lang: 'es-AR', background_color: '#d98fa6', theme_color: '#d98fa6',
+            icons: [{ src: hb + 'heladeria-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: hb + 'heladeria-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: hb + 'heladeria-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
+        }));
+        document.getElementById('apple-icon').href = 'heladeria-180.png';
+    } catch (e) {} }
+    </script>
 
     <style>
         /* Modo oscuro (fondo negro) elegido por el cliente; las ventanas emergentes quedan claras */
@@ -3271,7 +3283,9 @@
         function fdcCiKey(ci) { return ci.key || ci.productId; }
         function fdcCiExtra(ci) { return Number(ci.extra) || 0; }
         function fdcQtyProd(pid) { return cart.filter(c => c.productId === pid).reduce((a, c) => a + c.qty, 0); }
-        function fdcSelLineas(sel) { return (sel || []).filter(g => g.items && g.items.length).map(g => g.g + ': ' + g.items.map(i => i.n).join(', ')); }
+        function fdcSelLineas(sel) { return (sel || []).filter(g => g.items && g.items.length).map(g => g.g + ': ' + g.items.map(i => i.n + ((i.q || 1) > 1 ? ' x' + i.q : '')).join(', ')); }
+        function fdcSelExtra(sel) { return (sel || []).reduce((a, g) => a + g.items.reduce((b, x) => b + (Number(x.p) || 0) * (x.q || 1), 0), 0); }
+        function fdcGrupoMax(g) { return g.rep ? (g.max || 0) : (g.max && g.max < g.items.length ? g.max : 0); }
         function fdcSelHTML(ci) {
             const l = fdcSelLineas(ci.sel).map(x => fdcEsc(x));
             if (ci.nota) l.push('📝 ' + fdcEsc(ci.nota));
@@ -3282,7 +3296,7 @@
             const it = (a) => a.map(x => Array.isArray(x) ? { n: x[0], p: x[1] } : { n: x, p: 0 });
             if (tipo === 'sabores') return { nombre: 'Sabores', min: 1, max: 3, items: it(['Chocolate', 'Dulce de leche', 'Frutilla a la crema', 'Vainilla', 'Limón', 'Menta granizada', 'Sambayón', 'Crema americana']) };
             if (tipo === 'toppings') return { nombre: 'Toppings', min: 0, max: 3, items: it([['Salsa de chocolate', 500], ['Salsa de frutilla', 500], ['Rocklets', 700], ['Granola', 500], ['Crema chantilly', 600]]) };
-            if (tipo === 'productos') return { nombre: 'Productos extra', min: 0, max: 0, items: it([['Cucurucho', 300], ['Cucurucho bañado', 800], ['Vasito', 200], ['Cucharitas', 0]]) };
+            if (tipo === 'productos') return { nombre: 'Productos extra', min: 0, max: 0, rep: true, items: it([['Cucurucho', 300], ['Cucurucho bañado', 800], ['Vasito', 200], ['Cucharitas', 0]]) };
             return { nombre: 'Opciones', min: 0, max: 0, items: [] };
         }
         function fdcOpcAdd(tipo) { fdcOpcSync(); fdcOpcEdit.push(fdcOpcPlantilla(tipo)); fdcOpcRender(); }
@@ -3294,6 +3308,7 @@
                 const f = el.dataset.f, i = el.dataset.oi;
                 if (i !== undefined) { const x = g.items[+i]; if (!x) return; if (f === 'n') x.n = el.value; else x.p = Math.max(0, Number(el.value) || 0); }
                 else if (f === 'nombre') g.nombre = el.value;
+                else if (f === 'rep') g.rep = el.checked;
                 else g[f] = Math.max(0, Math.floor(Number(el.value) || 0));
             });
         }
@@ -3301,9 +3316,9 @@
             fdcOpcSync();
             return fdcOpcEdit.map(g => {
                 const items = (g.items || []).map(x => ({ n: String(x.n || '').trim().slice(0, 60), p: Math.max(0, Number(x.p) || 0) })).filter(x => x.n);
-                const min = Math.min(Math.max(0, Math.floor(Number(g.min) || 0)), items.length);
+                const rep = !!g.rep, min0 = Math.max(0, Math.floor(Number(g.min) || 0)), min = rep ? min0 : Math.min(min0, items.length);
                 const max = Math.max(0, Math.floor(Number(g.max) || 0));
-                return { nombre: String(g.nombre || '').trim().slice(0, 40) || 'Opciones', min, max: max >= items.length ? 0 : max, items };
+                return Object.assign({ nombre: String(g.nombre || '').trim().slice(0, 40) || 'Opciones', min, max: !rep && max >= items.length ? 0 : max, items }, rep ? { rep: true } : {});
             }).filter(g => g.items.length);
         }
         function fdcOpcAccion(acc, gi, ii) {
@@ -3338,6 +3353,7 @@
                         <label class="flex items-center gap-1">Máximo <input data-og="${gi}" data-f="max" type="number" min="0" step="1" inputmode="numeric" value="${g.max || 0}" class="${inp} w-14 text-center"></label>
                         <span class="text-slate-400 font-normal">0 = sin límite</span>
                     </div>
+                    <label class="flex items-center gap-2 text-[11px] text-slate-600 font-semibold"><input data-og="${gi}" data-f="rep" type="checkbox" ${g.rep ? 'checked' : ''} class="w-4 h-4"> Se puede pedir más de uno de cada opción (ej.: 3 cucuruchos)</label>
                     <div class="space-y-1">
                         ${(g.items || []).map((x, ii) => `
                         <div class="flex items-center gap-1.5">
@@ -3354,7 +3370,8 @@
                 </div>`).join('') : '<p class="text-[11px] text-slate-400">Este producto no tiene opciones: se agrega directo al carrito.</p>';
         }
         function fdcGrupoReglas(g) {
-            const n = g.items.length, mx = g.max && g.max < n ? g.max : 0;
+            const mx = fdcGrupoMax(g);
+            if (g.rep) return (g.min ? 'Elegí al menos ' + g.min : 'Opcional') + (mx ? ' · hasta ' + mx + ' en total' : ' · podés sumar varios');
             if (mx === 1) return g.min ? 'Elegí 1' : 'Opcional · elegí 1';
             if (g.min && mx) return g.min === mx ? 'Elegí ' + mx : 'Elegí de ' + g.min + ' a ' + mx;
             if (g.min) return 'Elegí al menos ' + g.min;
@@ -3392,13 +3409,20 @@
             document.body.appendChild(ov);
             const body = document.getElementById('fdc-opc-body'), err = document.getElementById('fdc-opc-err');
             const extra = () => sel.reduce((a, s, gi) => a + s.reduce((b, ii) => b + (Number(grupos[gi].items[ii].p) || 0), 0), 0);
+            const cuenta = (gi, ii) => sel[gi].filter(x => x === ii).length;
             const pintar = () => {
                 body.innerHTML = grupos.map((g, gi) => {
-                    const mx = g.max && g.max < g.items.length ? g.max : 0, lleno = mx > 1 && sel[gi].length >= mx;
+                    const mx = fdcGrupoMax(g), lleno = mx > 1 && sel[gi].length >= mx;
                     return `<section class="space-y-2">
                         <div class="flex items-baseline justify-between gap-2"><h4 class="font-extrabold text-slate-900">${fdcEsc(g.nombre)}</h4><span class="text-[11px] font-bold ${g.min ? 'text-ice-700 bg-ice-50' : 'text-slate-500 bg-slate-100'} px-2 py-0.5 rounded-full">${fdcGrupoReglas(g)}${mx > 1 ? ' · ' + sel[gi].length + '/' + mx : ''}</span></div>
                         <div class="grid grid-cols-1 gap-1.5">${g.items.map((x, ii) => {
                             const on = sel[gi].includes(ii), off = !on && lleno;
+                            if (g.rep) { const q = cuenta(gi, ii); return `<div class="flex items-center gap-3 px-3 py-2 rounded-xl border-2 transition ${q ? 'border-ice-500 bg-ice-50' : 'border-slate-200 bg-white'}">
+                                <button type="button" data-g="${gi}" data-i="${ii}" data-d="1" class="flex-1 text-left text-sm font-semibold text-slate-800">${fdcEsc(x.n)}${Number(x.p) ? ` <span class="text-xs font-bold text-slate-500">+$${Number(x.p).toLocaleString('es-AR')}</span>` : ''}</button>
+                                <div class="flex items-center gap-1">
+                                    ${q ? `<button type="button" data-g="${gi}" data-i="${ii}" data-d="-1" class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-700" aria-label="Quitar uno"><i class="fa-solid fa-minus text-xs"></i></button><span class="w-6 text-center font-black text-slate-900">${q}</span>` : ''}
+                                    <button type="button" data-g="${gi}" data-i="${ii}" data-d="1" class="w-8 h-8 rounded-lg bg-ice-600 text-white ${off ? 'opacity-40' : ''}" aria-label="Agregar uno"><i class="fa-solid fa-plus text-xs"></i></button>
+                                </div></div>`; }
                             return `<button type="button" data-g="${gi}" data-i="${ii}" class="flex items-center gap-3 text-left px-3 py-2.5 rounded-xl border-2 transition ${on ? 'border-ice-500 bg-ice-50' : 'border-slate-200 bg-white'} ${off ? 'opacity-40' : ''}">
                                 <span class="w-5 h-5 flex-shrink-0 ${mx === 1 ? 'rounded-full' : 'rounded-md'} border-2 ${on ? 'border-ice-600 bg-ice-600 text-white' : 'border-slate-300'} flex items-center justify-center text-[10px]">${on ? '<i class="fa-solid fa-check"></i>' : ''}</span>
                                 <span class="flex-1 text-sm font-semibold text-slate-800">${fdcEsc(x.n)}</span>
@@ -3417,9 +3441,14 @@
                 const b = e.target.closest('[data-g]');
                 if (b) {
                     const gi = +b.dataset.g, ii = +b.dataset.i, g = grupos[gi], s = sel[gi];
-                    const mx = g.max && g.max < g.items.length ? g.max : 0, k = s.indexOf(ii);
+                    const mx = fdcGrupoMax(g), k = s.indexOf(ii);
                     err.textContent = '';
-                    if (k >= 0) s.splice(k, 1);
+                    if (g.rep) {
+                        if (Number(b.dataset.d) < 0) { if (k >= 0) s.splice(k, 1); }
+                        else if (mx && s.length >= mx) { err.textContent = 'En ' + g.nombre + ' podés pedir hasta ' + mx + ' en total.'; return; }
+                        else s.push(ii);
+                    }
+                    else if (k >= 0) s.splice(k, 1);
                     else if (mx === 1) { s.length = 0; s.push(ii); }
                     else if (mx && s.length >= mx) { err.textContent = 'En ' + g.nombre + ' podés elegir hasta ' + mx + '.'; return; }
                     else s.push(ii);
@@ -3428,7 +3457,7 @@
                 if (e.target.closest('#fdc-opc-ok')) {
                     const falta = grupos.findIndex((g, gi) => sel[gi].length < (g.min || 0));
                     if (falta >= 0) { const g = grupos[falta]; err.textContent = 'Elegí ' + (g.min === 1 ? 'una opción' : 'al menos ' + g.min) + ' en ' + g.nombre + '.'; body.children[falta].scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-                    const s = grupos.map((g, gi) => ({ g: g.nombre, items: sel[gi].slice().sort((a, b) => a - b).map(ii => ({ n: g.items[ii].n, p: Number(g.items[ii].p) || 0 })) })).filter(x => x.items.length);
+                    const s = grupos.map((g, gi) => ({ g: g.nombre, items: Array.from(new Set(sel[gi])).sort((a, b) => a - b).map(ii => Object.assign({ n: g.items[ii].n, p: Number(g.items[ii].p) || 0 }, cuenta(gi, ii) > 1 ? { q: cuenta(gi, ii) } : {})) })).filter(x => x.items.length);
                     if (fdcAgregarLinea(p, s, qty, (ov.dataset.nota || '').trim().slice(0, 140))) ov.remove();
                 }
             });
@@ -3439,7 +3468,7 @@
             const lim = fdcStock(p);
             if (!fdcDisp(p)) { showToast('Este producto no tiene stock.', 'warning'); return false; }
             if (lim !== null && fdcQtyProd(p.id) + qty > lim) { showToast(`Solo quedan ${lim} unidades de este producto.`, 'warning'); return false; }
-            const extra = (sel || []).reduce((a, g) => a + g.items.reduce((b, x) => b + (Number(x.p) || 0), 0), 0);
+            const extra = fdcSelExtra(sel);
             const key = fdcLineaKey(p.id, sel, nota);
             const ex = cart.find(c => fdcCiKey(c) === key);
             if (ex) ex.qty += qty; else cart.push({ productId: p.id, qty, key, sel, extra, nota: nota || '' });
@@ -3451,8 +3480,8 @@
         function fdcLineaDePedido(p, item) {
             if (!item.sel || !item.sel.length) return { productId: p.id, qty: item.qty };
             const grupos = fdcOpts(p);
-            const sel = item.sel.map(s => { const g = grupos.find(x => x.nombre === s.g); if (!g) return null; return { g: s.g, items: s.items.map(i => g.items.find(x => x.n === i.n)).filter(Boolean).map(x => ({ n: x.n, p: Number(x.p) || 0 })) }; }).filter(x => x && x.items.length);
-            const extra = sel.reduce((a, g) => a + g.items.reduce((b, x) => b + x.p, 0), 0);
+            const sel = item.sel.map(s => { const g = grupos.find(x => x.nombre === s.g); if (!g) return null; return { g: s.g, items: s.items.map(i => { const x = g.items.find(o => o.n === i.n); return x ? Object.assign({ n: x.n, p: Number(x.p) || 0 }, (i.q || 1) > 1 ? { q: i.q } : {}) : null; }).filter(Boolean) }; }).filter(x => x && x.items.length);
+            const extra = fdcSelExtra(sel);
             return { productId: p.id, qty: item.qty, key: fdcLineaKey(p.id, sel, item.nota), sel, extra, nota: item.nota || '' };
         }
         // Heladería nueva: productos de ejemplo con sabores y toppings para empezar
@@ -3461,10 +3490,10 @@
             const conMax = (g, max, min) => Object.assign(JSON.parse(JSON.stringify(g)), { max, min: min === undefined ? g.min : min });
             const mk = (i, name, weight, price, category, description, opciones) => ({ id: 'p_' + (Date.now() + i), name, category, subcategory: '', weight, price, discount: 0, image: '', description, available: true, oculto: false, stock: null, opciones });
             const nuevos = [
-                mk(1, 'Helado 1 kg', '1 kg', 12000, 'Helados', 'Hasta 4 sabores a elección.', [conMax(S, 4), T]),
-                mk(2, 'Helado ½ kg', '½ kg', 7000, 'Helados', 'Hasta 3 sabores a elección.', [conMax(S, 3), T]),
-                mk(3, 'Helado ¼ kg', '¼ kg', 4000, 'Helados', 'Hasta 2 sabores a elección.', [conMax(S, 2), T]),
-                mk(4, 'Cucurucho', '2 bochas', 3000, 'Helados', '2 sabores a elección.', [conMax(S, 2, 2), conMax(P, 1, 0)]),
+                mk(1, 'Helado 1 kg', '1 kg', 12000, 'Helados', 'Hasta 4 sabores a elección.', [conMax(S, 4), T, P]),
+                mk(2, 'Helado ½ kg', '½ kg', 7000, 'Helados', 'Hasta 3 sabores a elección.', [conMax(S, 3), T, P]),
+                mk(3, 'Helado ¼ kg', '¼ kg', 4000, 'Helados', 'Hasta 2 sabores a elección.', [conMax(S, 2), T, P]),
+                mk(4, 'Cucurucho', '2 bochas', 3000, 'Helados', '2 sabores a elección.', [conMax(S, 2, 2), T]),
                 mk(5, 'Paleta de agua', 'unidad', 1500, 'Paletas', 'Elegí el sabor.', [{ nombre: 'Sabor', min: 1, max: 1, items: [{ n: 'Frutilla', p: 0 }, { n: 'Limón', p: 0 }, { n: 'Naranja', p: 0 }] }])
             ];
             products.push(...nuevos);
@@ -4766,8 +4795,8 @@ function vgOlvideDialog(o){
             const pn = document.getElementById('fdc-pay-note'); if (pn) pn.textContent = mpOn && !waOn ? 'Pagás con Mercado Pago y el pedido se envía al WhatsApp' : mpOn ? 'Podés pagarlo con Mercado Pago o enviarlo directo al WhatsApp' : 'El pedido se enviará al WhatsApp';
             const bl = document.getElementById('brand-logo');
             if (bl && !fdc) {
-                bl.innerHTML = s.logo ? `<img src="${fdcEsc(s.logo)}" alt="" style="width:36px;height:36px" class="block rounded-xl object-cover bg-white">` : '<span class="flex items-center justify-center rounded-xl bg-ice-600 text-white" style="width:36px;height:36px"><i class="fa-solid fa-store"></i></span>';
-                try { document.getElementById('favicon').href = s.logo || 'tienda-192.png'; document.getElementById('apple-icon').href = s.logo ? s.logo : 'tienda-180.png'; } catch (e) {}
+                bl.innerHTML = s.logo ? `<img src="${fdcEsc(s.logo)}" alt="" style="width:36px;height:36px" class="block rounded-xl object-cover bg-white">` : '<span class="flex items-center justify-center rounded-xl bg-ice-600 text-white" style="width:36px;height:36px"><i class="fa-solid ' + (FDC_HEL ? 'fa-ice-cream' : 'fa-store') + '"></i></span>';
+                try { document.getElementById('favicon').href = s.logo || (FDC_HEL ? 'heladeria-192.png' : 'tienda-192.png'); document.getElementById('apple-icon').href = s.logo ? s.logo : (FDC_HEL ? 'heladeria-180.png' : 'tienda-180.png'); } catch (e) {}
             }
             set('[data-fdc="deco"]', el => { el.classList.toggle('fa-snowflake', fdc); el.classList.toggle('fa-store', !fdc); });
             fdcAppManifest();
@@ -4821,7 +4850,7 @@ function vgOlvideDialog(o){
                 const n = document.getElementById('fdc-brand-name'); if (n) n.textContent = FDC_HEL ? 'Heladería' : 'Tienda';
                 const bl = document.getElementById('brand-logo'); if (bl) bl.innerHTML = '<span class="flex items-center justify-center rounded-xl bg-ice-600 text-white" style="width:36px;height:36px"><i class="fa-solid ' + (FDC_HEL ? 'fa-ice-cream' : 'fa-store') + '"></i></span>';
                 document.title = FDC_HEL ? 'VentiunGo Heladería · Tu heladería online' : 'VentiunGo Tienda · Tu tienda online';
-                try { document.getElementById('favicon').href = 'tienda-192.png'; document.getElementById('apple-icon').href = 'tienda-180.png'; } catch (e) {}
+                try { document.getElementById('favicon').href = FDC_HEL ? 'heladeria-192.png' : 'tienda-192.png'; document.getElementById('apple-icon').href = FDC_HEL ? 'heladeria-180.png' : 'tienda-180.png'; } catch (e) {}
             }
         }
         // ¿Hay una sesión abierta? En la página principal: la del comercio; en una tienda: comercio o cliente
@@ -5307,7 +5336,7 @@ function vgOlvideDialog(o){
             try {
                 const base = location.origin + location.pathname.replace(/[^/]*$/, '');
                 const s = FDC_STORE, fdc = FDC_TIENDA === 'flor-del-ceibo', nombre = s.nombre || 'Tienda';
-                const ic = fdc ? ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png'] : ['tienda-192.png', 'tienda-512.png', 'tienda-maskable-512.png'];
+                const ic = window.FDC_HEL ? ['heladeria-192.png', 'heladeria-maskable-512.png', 'heladeria-maskable-512.png'] : fdc ? ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png'] : ['tienda-192.png', 'tienda-512.png', 'tienda-maskable-512.png'];
                 const m = {
                     name: nombre, short_name: nombre.length > 14 ? nombre.slice(0, 14).trim() : nombre,
                     description: 'Hacé tu pedido en ' + nombre + (s.zona ? ' · ' + s.zona : ''),
@@ -5322,7 +5351,7 @@ function vgOlvideDialog(o){
                 const link = document.querySelector('link[rel="manifest"]');
                 if (link) link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(m));
                 const t = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (t) t.content = m.short_name;
-                if (!s.logo) { const ai = document.getElementById('apple-icon'); if (ai) ai.href = fdc ? 'icon-180.png' : 'tienda-180.png'; }
+                if (!s.logo) { const ai = document.getElementById('apple-icon'); if (ai) ai.href = window.FDC_HEL ? 'heladeria-180.png' : fdc ? 'icon-180.png' : 'tienda-180.png'; }
             } catch (e) {}
         }
         function fdcShareText() {
