@@ -47,18 +47,23 @@
         var cached = {}; try { cached = JSON.parse(ls(window.fdcKey('fdc_store')) || '{}') || {}; } catch (e) {}
         window.FDC_STORE = Object.assign({}, window.FDC_DEFAULTS[slug === 'flor-del-ceibo' ? 'flor-del-ceibo' : 'nueva'], cached);
         if (!slug) document.documentElement.classList.add('fdc-plataforma');
+        if (window.FDC_HEL) document.documentElement.classList.add('fdc-hel');
     })();
     </script>
     <style>
         html.fdc-plataforma #view-home { display: none; }
         .fdc-hide { display: none !important; }
+        /* Heladería (rosa tiza): textos claros bien legibles sobre el rosa */
+        html.fdc-hel .text-ice-100, html.fdc-hel .text-ice-200, html.fdc-hel .text-ice-300, html.fdc-hel .text-ice-400 { color: #ffffff !important; }
+        html.fdc-hel [class*="bg-ice-9"] .text-slate-400, html.fdc-hel [class*="bg-ice-8"] .text-slate-400, html.fdc-hel [class*="bg-ice-7"] .text-slate-400, html.fdc-hel [class*="bg-ice-9"] .text-slate-300 { color: rgba(255,255,255,.92) !important; }
     </style>
     <script>
         tailwind.config = {
             theme: {
                 extend: {
                     colors: {
-                        ice: {
+                        // VentiunGo Heladería: rosa claro tiza
+                        ice: window.FDC_HEL ? { 50: '#fdf6f8', 100: '#fae9ee', 200: '#f5d3dd', 300: '#eebccb', 400: '#e4a1b5', 500: '#d9879f', 600: '#c96f8a', 700: '#b45b76', 800: '#9c4d66', 900: '#d98fa6' } : {
                             50: '#fff1f2',
                             100: '#ffe1e4',
                             200: '#fec6cd',
@@ -92,6 +97,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="VentiunGo">
     <meta name="theme-color" content="#480812">
+    <script>if (window.FDC_HEL) document.querySelector('meta[name="theme-color"]').content = '#d98fa6';</script>
     <link id="apple-icon" rel="apple-touch-icon" href="icon-180.png">
     <link id="favicon" rel="icon" type="image/svg+xml" href="">
     <link rel="manifest" href="manifest.webmanifest">
@@ -5306,7 +5312,7 @@ function vgOlvideDialog(o){
                     name: nombre, short_name: nombre.length > 14 ? nombre.slice(0, 14).trim() : nombre,
                     description: 'Hacé tu pedido en ' + nombre + (s.zona ? ' · ' + s.zona : ''),
                     id: base + '?t=' + FDC_TIENDA, start_url: base + '?t=' + FDC_TIENDA + '&app=1', scope: base,
-                    display: 'standalone', orientation: 'portrait', lang: 'es-AR', background_color: '#480812', theme_color: '#480812',
+                    display: 'standalone', orientation: 'portrait', lang: 'es-AR', background_color: window.FDC_HEL ? '#d98fa6' : '#480812', theme_color: window.FDC_HEL ? '#d98fa6' : '#480812',
                     icons: [
                         { src: base + ic[0], sizes: '192x192', type: 'image/png', purpose: 'any' },
                         { src: base + ic[1], sizes: '512x512', type: 'image/png', purpose: 'any' },
