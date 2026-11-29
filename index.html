@@ -54,6 +54,8 @@
         html.fdc-plataforma #view-home { display: none; }
         .fdc-hide { display: none !important; }
         /* Heladería (rosa tiza): textos claros bien legibles sobre el rosa */
+        .fdc-hel-only { display: none !important; }
+        html.fdc-hel .fdc-hel-only { display: flex !important; }
         html.fdc-hel .text-ice-100, html.fdc-hel .text-ice-200, html.fdc-hel .text-ice-300, html.fdc-hel .text-ice-400 { color: #ffffff !important; }
         html.fdc-hel [class*="bg-ice-9"] .text-slate-400, html.fdc-hel [class*="bg-ice-8"] .text-slate-400, html.fdc-hel [class*="bg-ice-7"] .text-slate-400, html.fdc-hel [class*="bg-ice-9"] .text-slate-300 { color: rgba(255,255,255,.92) !important; }
     </style>
@@ -501,6 +503,9 @@
                     </button>
                     <button onclick="fdcClientes()" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-xl text-xs font-bold transition flex items-center gap-2" title="Ver y modificar las cuentas de los clientes">
                         <i class="fa-solid fa-users"></i><span>Clientes</span>
+                    </button>
+                    <button onclick="fdcCaja()" class="fdc-hel-only px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition items-center gap-2" title="Apertura y cierre de caja, balances e historial">
+                        <i class="fa-solid fa-sack-dollar"></i><span>Caja</span>
                     </button>
                     <button onclick="fdcCargarVenta()" class="px-4 py-2.5 bg-ice-600 hover:bg-ice-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2" title="Elegí los productos vendidos y se descuentan del stock">
                         <i class="fa-solid fa-cash-register"></i><span>Cargar venta</span>
@@ -3534,6 +3539,7 @@
             ov.className = 'fixed inset-0 z-[90] bg-black/70 flex items-center justify-center p-4';
             ov.innerHTML = '<div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-5 space-y-3 max-h-[92vh] flex flex-col"><div class="flex items-center justify-between"><h3 class="font-black text-slate-800">Cargar una venta</h3><button type="button" data-x="cerrar" class="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-500" aria-label="Cerrar">✕</button></div><input id="fdc-venta-q" type="search" placeholder="Buscar producto..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-ice-500 focus:outline-none"><ul id="fdc-venta-l" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-y-auto flex-1 min-h-[160px]"></ul><div class="flex items-center justify-between text-sm"><span class="text-slate-500" id="fdc-venta-n">Ningún producto elegido</span><b id="fdc-venta-t" class="text-slate-900">$0</b></div><div class="grid grid-cols-2 gap-2"><button type="button" data-x="cerrar" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl py-3 text-sm">Cancelar</button><button type="button" data-x="ok" id="fdc-venta-ok" disabled class="bg-ice-600 hover:bg-ice-700 disabled:opacity-40 text-white font-bold rounded-xl py-3 text-sm">Cargar venta</button></div><button type="button" data-x="pegar" class="text-xs text-sky-700 underline">¿Te llegó por WhatsApp? Pegá el pedido</button></div>';
             document.body.appendChild(ov);
+            if (fdcEsHel()) { const okb = document.getElementById('fdc-venta-ok'); okb.parentElement.insertAdjacentHTML('beforebegin', '<label class="flex items-center gap-2 text-xs font-bold text-slate-500">COBRADO CON<select id="fdc-venta-medio" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm font-semibold text-slate-800">' + FDC_MEDIOS.map(x => '<option>' + x + '</option>').join('') + '</select></label>'); }
             const ul = document.getElementById('fdc-venta-l'), q = document.getElementById('fdc-venta-q');
             const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
             const pintar = () => {
@@ -3560,6 +3566,10 @@
                 if (a === 'pegar') { ov.remove(); return fdcDescontarPedido(); }
                 if (a === 'ok' && !b.disabled) {
                     let n = 0;
+                    if (fdcEsHel()) {
+                        const el = Object.keys(qty).filter(k => qty[k] > 0), ps = el.map(k => [products.find(x => x.id === k), qty[k]]).filter(x => x[0]);
+                        fdcCajaMov({ clase: 'venta', origen: 'mostrador', medio: (document.getElementById('fdc-venta-medio') || {}).value, monto: ps.reduce((s, [p, c]) => s + getFinalPrice(p.price, p.discount) * c, 0), detalle: ps.map(([p, c]) => c + ' × ' + p.name).join(', ') });
+                    }
                     Object.keys(qty).forEach(k => { const p = products.find(x => x.id === k); if (p && qty[k] > 0 && fdcStock(p) !== null) { p.stock = Math.max(0, fdcStock(p) - qty[k]); n++; } });
                     saveProductsToStorage(); renderAdminTable(); renderStoreProducts(); ov.remove();
                     showToast(n ? 'Venta cargada. Se descontó el stock de ' + n + (n === 1 ? ' producto.' : ' productos.') : 'Venta cargada. Esos productos no tienen control de stock.', 'success');
@@ -3584,7 +3594,8 @@
                     const det = !it.p ? '<span class="text-red-600">no está en la tienda</span>' : s === null ? '<span class="text-slate-400">sin control de stock</span>' : '<b>' + s + '</b> → <b class="' + (s - it.qty < 0 ? 'text-red-600' : 'text-emerald-700') + '">' + Math.max(0, s - it.qty) + '</b>';
                     return '<li class="flex items-center justify-between gap-2 p-2"><span class="font-semibold text-slate-700">' + it.qty + ' × ' + it.name.replace(/</g, '&lt;') + '</span><span class="whitespace-nowrap">' + det + '</span></li>';
                 }).join('') + '</ul>';
-                ok.disabled = !items.some(it => it.p && fdcStock(it.p) !== null);
+                ok.disabled = !(items.some(it => it.p && fdcStock(it.p) !== null) || (fdcEsHel() && fdcTotalPedido(ta.value) > 0));
+                if (fdcEsHel() && fdcTotalPedido(ta.value) > 0) prev.insertAdjacentHTML('beforeend', '<p class="mt-2 text-emerald-700 bg-emerald-50 rounded-lg p-2 font-semibold"><i class="fa-solid fa-sack-dollar mr-1"></i>Se suma a la caja: ' + fdcPesos(fdcTotalPedido(ta.value)) + ' · ' + fdcMedioPedido(ta.value) + '</p>');
             };
             ta.addEventListener('input', pintar);
             ov.addEventListener('click', e => {
@@ -3594,10 +3605,291 @@
                 if (b.disabled) return;
                 let n = 0;
                 items.forEach(it => { if (it.p && fdcStock(it.p) !== null) { it.p.stock = Math.max(0, fdcStock(it.p) - it.qty); n++; } });
+                if (fdcEsHel() && fdcTotalPedido(ta.value) > 0) fdcCajaMov({ clase: 'venta', origen: 'whatsapp', medio: fdcMedioPedido(ta.value), monto: fdcTotalPedido(ta.value), detalle: items.map(it => it.qty + ' × ' + it.name).join(', ') });
                 saveProductsToStorage(); renderAdminTable(); renderStoreProducts(); ov.remove();
                 showToast('Stock descontado en ' + n + (n === 1 ? ' producto.' : ' productos.'), 'success');
             });
             setTimeout(() => ta.focus(), 50);
+        }
+
+        /* ===== Caja de la heladería: apertura, cierre, movimientos, balances e historial =====
+           Se guarda en tiendas/{tienda}/caja: { tipo: 'turno' | 'mov', ... } (solo lo ve el administrador) */
+        const FDC_MEDIOS = ['Efectivo', 'Transferencia', 'Mercado Pago', 'Tarjeta'];
+        const FDC_CLASES = { venta: { t: 'Venta', s: 1, c: 'text-emerald-700' }, ingreso: { t: 'Ingreso', s: 1, c: 'text-emerald-700' }, gasto: { t: 'Gasto', s: -1, c: 'text-red-600' }, retiro: { t: 'Retiro', s: -1, c: 'text-amber-700' } };
+        let fdcCajaDocs = null, fdcCajaVista = 'hoy', fdcCajaHist = 'diario', fdcCajaRef = new Date(), fdcCajaPer = 'hoy';
+        function fdcCajaCol() { return (FDB && FAUTH && FAUTH.currentUser) ? FDB.collection('tiendas').doc(FDC_TIENDA).collection('caja') : null; }
+        function fdcCajaLocal(v) { const k = fdcKey('fdc_caja'); try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || '[]') || []; localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return []; } }
+        function fdcPesos(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('es-AR'); }
+        function fdcDia(t) { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+        function fdcHora(t) { return new Date(t).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); }
+        function fdcFecha(t) { return new Date(t).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }); }
+        async function fdcCajaCargar() {
+            if (fdcCajaDocs) return fdcCajaDocs;
+            fdcCajaDocs = fdcCajaLocal();
+            const col = fdcCajaCol();
+            if (col) {
+                try {
+                    const q = await col.get(), nube = {};
+                    q.forEach(d => { nube[d.id] = Object.assign({ id: d.id }, d.data()); });
+                    // Lo que quedó sin subir (sin conexión) se sube ahora
+                    const pend = fdcCajaDocs.filter(x => x.pend && !nube[x.id]);
+                    for (const x of pend) { const y = Object.assign({}, x); delete y.pend; delete y.id; await col.doc(x.id).set(y); nube[x.id] = Object.assign({ id: x.id }, y); }
+                    fdcCajaDocs = Object.values(nube);
+                    fdcCajaLocal(fdcCajaDocs);
+                } catch (e) { console.warn('caja', e); }
+            }
+            return fdcCajaDocs;
+        }
+        async function fdcCajaGuardar(doc) {
+            await fdcCajaCargar();
+            doc.id = doc.id || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+            const i = fdcCajaDocs.findIndex(x => x.id === doc.id);
+            const col = fdcCajaCol(), y = Object.assign({}, doc); delete y.id; delete y.pend;
+            try { if (!col) throw new Error('sin sesión'); await col.doc(doc.id).set(y); delete doc.pend; }
+            catch (e) { doc.pend = true; showToast('Quedó guardado en este celular. Se sube a la nube cuando vuelva la conexión.', 'warning'); }
+            if (i >= 0) fdcCajaDocs[i] = doc; else fdcCajaDocs.push(doc);
+            fdcCajaLocal(fdcCajaDocs);
+            return doc;
+        }
+        async function fdcCajaBorrar(id) {
+            await fdcCajaCargar();
+            const col = fdcCajaCol();
+            try { if (col) await col.doc(id).delete(); } catch (e) { showToast('No se pudo borrar en la nube. Revisá la conexión.', 'warning'); return; }
+            fdcCajaDocs = fdcCajaDocs.filter(x => x.id !== id); fdcCajaLocal(fdcCajaDocs);
+        }
+        function fdcCajaAbierta() { return (fdcCajaDocs || []).filter(x => x.tipo === 'turno' && !x.cierre).sort((a, b) => b.apertura - a.apertura)[0] || null; }
+        function fdcCajaMovs(f) { return (fdcCajaDocs || []).filter(x => x.tipo === 'mov' && (!f || f(x))).sort((a, b) => b.t - a.t); }
+        // Registra una venta o movimiento (desde la caja, "Cargar venta" o "Descontar pedido")
+        async function fdcCajaMov(m) {
+            await fdcCajaCargar();
+            const ab = fdcCajaAbierta();
+            const doc = await fdcCajaGuardar({ tipo: 'mov', t: Date.now(), clase: m.clase || 'venta', medio: FDC_MEDIOS.includes(m.medio) ? m.medio : 'Efectivo', monto: Math.max(0, Math.round(Number(m.monto) || 0)), detalle: String(m.detalle || '').slice(0, 300), origen: m.origen || 'caja', turno: ab ? ab.id : null });
+            if (!ab && m.origen !== 'caja') showToast('La caja está cerrada: la venta quedó registrada igual en el balance del día.', 'info');
+            if (document.getElementById('fdc-caja')) fdcCajaPintar();
+            return doc;
+        }
+        function fdcCajaResumen(movs) {
+            const r = { venta: 0, ingreso: 0, gasto: 0, retiro: 0, n: 0, medio: {}, efectivo: 0 };
+            FDC_MEDIOS.forEach(x => { r.medio[x] = 0; });
+            movs.forEach(m => {
+                r[m.clase] = (r[m.clase] || 0) + m.monto;
+                if (m.clase === 'venta') { r.n++; r.medio[m.medio] = (r.medio[m.medio] || 0) + m.monto; }
+                if (m.medio === 'Efectivo') r.efectivo += (FDC_CLASES[m.clase] ? FDC_CLASES[m.clase].s : 1) * m.monto;
+            });
+            r.resultado = r.venta + r.ingreso - r.gasto;
+            return r;
+        }
+        function fdcMedioPedido(txt) {
+            const s = String(txt || '');
+            if (/Pago:\*?\s*Mercado Pago/i.test(s)) return 'Mercado Pago';
+            const m = s.match(/Medio de pago:\*?\s*([^\n]+)/i), v = (m ? m[1] : '').toLowerCase();
+            if (/mercado/.test(v)) return 'Mercado Pago';
+            if (/transfer/.test(v)) return 'Transferencia';
+            if (/tarjeta|d[eé]bito|cr[eé]dito/.test(v)) return 'Tarjeta';
+            return 'Efectivo';
+        }
+        function fdcTotalPedido(txt) { const m = String(txt || '').match(/TOTAL FINAL A PAGAR:\s*\$\s*([\d.]+)/i); return m ? Number(m[1].replace(/\./g, '')) || 0 : 0; }
+
+        // ---------- Ventana de la caja ----------
+        async function fdcCaja() {
+            const old = document.getElementById('fdc-caja'); if (old) old.remove();
+            const ov = document.createElement('div'); ov.id = 'fdc-caja';
+            ov.className = 'fixed inset-0 z-[90] bg-slate-900/70 flex items-stretch sm:items-center justify-center sm:p-4';
+            ov.innerHTML = `<div class="bg-slate-50 w-full sm:max-w-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-full sm:max-h-[94vh] overflow-hidden">
+                <div class="bg-ice-900 text-white px-4 py-3 flex items-center gap-3">
+                    <i class="fa-solid fa-cash-register text-xl"></i><h3 class="font-black text-lg flex-1">Caja</h3>
+                    <button type="button" data-cx="cerrar" class="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="flex bg-white border-b border-slate-200 text-sm font-bold">
+                    ${[['hoy', 'Caja de hoy'], ['balance', 'Balance'], ['historial', 'Historial']].map(([k, t]) => `<button type="button" data-tab="${k}" class="flex-1 py-3 border-b-2">${t}</button>`).join('')}
+                </div>
+                <div id="fdc-caja-body" class="flex-1 overflow-y-auto p-4 space-y-4"><p class="text-center text-slate-400 py-10"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Cargando la caja…</p></div>
+            </div>`;
+            document.body.appendChild(ov);
+            ov.addEventListener('click', fdcCajaClick);
+            ov.addEventListener('change', e => {
+                if (e.target.id === 'fdc-caja-per') { fdcCajaPer = e.target.value; fdcCajaPintar(); }
+                if (e.target.id === 'fdc-caja-ref') { const v = e.target.value; if (v) { const p = v.split('-').map(Number); fdcCajaRef = new Date(p[0], (p[1] || 1) - 1, p[2] || 1); fdcCajaPintar(); } }
+            });
+            await fdcCajaCargar();
+            fdcCajaPintar();
+        }
+        function fdcCajaPintar() {
+            const body = document.getElementById('fdc-caja-body'); if (!body) return;
+            document.querySelectorAll('#fdc-caja [data-tab]').forEach(b => { const on = b.dataset.tab === fdcCajaVista; b.className = 'flex-1 py-3 border-b-2 ' + (on ? 'border-ice-600 text-ice-700' : 'border-transparent text-slate-500'); });
+            body.innerHTML = fdcCajaVista === 'balance' ? fdcCajaBalanceHTML() : fdcCajaVista === 'historial' ? fdcCajaHistHTML() : fdcCajaHoyHTML();
+        }
+        const fdcCajaInp = 'w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-ice-500 focus:outline-none bg-white text-slate-800';
+        function fdcCajaKpi(t, v, c) { return `<div class="bg-white rounded-2xl border border-slate-200 p-3"><p class="text-[11px] font-bold uppercase text-slate-400">${t}</p><p class="text-xl font-black ${c || 'text-slate-900'}">${v}</p></div>`; }
+        function fdcCajaHoyHTML() {
+            const ab = fdcCajaAbierta();
+            if (!ab) {
+                const ult = (fdcCajaDocs || []).filter(x => x.tipo === 'turno' && x.cierre).sort((a, b) => b.cierre - a.cierre)[0];
+                return `<div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 max-w-md mx-auto">
+                    <div class="flex items-center gap-3"><span class="w-11 h-11 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center"><i class="fa-solid fa-lock"></i></span><div><p class="font-black text-slate-900">La caja está cerrada</p><p class="text-xs text-slate-500">Abrila al empezar el día con el efectivo que hay en el cajón.</p></div></div>
+                    <label class="block text-xs font-bold text-slate-500">EFECTIVO INICIAL ($)<input id="fdc-caja-ini" type="number" min="0" step="100" inputmode="numeric" placeholder="0" class="${fdcCajaInp} mt-1 text-lg font-bold"></label>
+                    <button type="button" data-cx="abrir" class="w-full py-3 bg-ice-600 hover:bg-ice-700 text-white rounded-xl font-extrabold"><i class="fa-solid fa-lock-open mr-2"></i>Abrir caja</button>
+                    ${ult ? `<div class="text-xs text-slate-500 border-t border-slate-100 pt-3">Último cierre: <b>${fdcFecha(ult.cierre)} ${fdcHora(ult.cierre)}</b> · contado ${fdcPesos(ult.contado)} · diferencia <b class="${ult.diferencia < 0 ? 'text-red-600' : ult.diferencia > 0 ? 'text-emerald-700' : ''}">${fdcPesos(ult.diferencia)}</b></div>` : ''}
+                </div>
+                ${fdcCajaMovListHTML(fdcCajaMovs(m => fdcDia(m.t) === fdcDia(Date.now())), 'Movimientos de hoy sin caja abierta')}`;
+            }
+            const movs = fdcCajaMovs(m => m.turno === ab.id), r = fdcCajaResumen(movs), esperado = (ab.inicial || 0) + r.efectivo;
+            return `<div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center gap-3">
+                    <span class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-lock-open"></i></span>
+                    <div class="flex-1 min-w-[150px]"><p class="font-black text-slate-900">Caja abierta</p><p class="text-xs text-slate-500">Desde ${fdcFecha(ab.apertura)} ${fdcHora(ab.apertura)} · efectivo inicial ${fdcPesos(ab.inicial)}</p></div>
+                    <button type="button" data-cx="cerrarcaja" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-sm font-bold"><i class="fa-solid fa-lock mr-1"></i>Cerrar caja</button>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    ${fdcCajaKpi('Ventas', fdcPesos(r.venta), 'text-emerald-700')}${fdcCajaKpi('Gastos', fdcPesos(r.gasto), 'text-red-600')}${fdcCajaKpi('Retiros', fdcPesos(r.retiro), 'text-amber-700')}${fdcCajaKpi('Efectivo en caja', fdcPesos(esperado))}
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">${FDC_MEDIOS.map(x => `<div><p class="text-[11px] text-slate-400 font-bold uppercase">${x}</p><p class="font-black text-slate-800">${fdcPesos(r.medio[x])}</p></div>`).join('')}</div>
+                <div id="fdc-caja-form" class="bg-white rounded-2xl border border-slate-200 p-3 space-y-2">
+                    <div class="grid grid-cols-4 gap-1.5">${Object.keys(FDC_CLASES).map(k => `<button type="button" data-clase="${k}" class="py-2 rounded-xl text-xs font-bold border-2 ${k === (window.__fdcClase || 'venta') ? 'border-ice-600 bg-ice-50 text-ice-700' : 'border-slate-200 text-slate-600'}">+ ${FDC_CLASES[k].t}</button>`).join('')}</div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input id="fdc-caja-monto" type="number" min="0" step="50" inputmode="numeric" placeholder="Monto $" class="${fdcCajaInp} font-bold">
+                        <select id="fdc-caja-medio" class="${fdcCajaInp}">${FDC_MEDIOS.map(x => `<option>${x}</option>`).join('')}</select>
+                    </div>
+                    <input id="fdc-caja-det" maxlength="120" placeholder="Detalle (ej.: 2 cucuruchos, compra de conos, pago a proveedor…)" class="${fdcCajaInp}">
+                    <button type="button" data-cx="mov" class="w-full py-2.5 bg-ice-600 hover:bg-ice-700 text-white rounded-xl font-bold text-sm">Registrar ${FDC_CLASES[window.__fdcClase || 'venta'].t.toLowerCase()}</button>
+                </div>
+                ${fdcCajaMovListHTML(movs, 'Movimientos de esta caja')}`;
+        }
+        function fdcCajaMovListHTML(movs, titulo) {
+            if (!movs.length) return `<p class="text-center text-xs text-slate-400 py-2">${titulo}: todavía no hay.</p>`;
+            return `<div class="bg-white rounded-2xl border border-slate-200 overflow-hidden"><p class="px-3 py-2 text-[11px] font-bold uppercase text-slate-400 border-b border-slate-100">${titulo} (${movs.length})</p>
+                <ul class="divide-y divide-slate-100">${movs.map(m => { const c = FDC_CLASES[m.clase] || FDC_CLASES.venta; return `<li class="flex items-center gap-2 px-3 py-2 text-sm">
+                    <span class="text-xs text-slate-400 w-12">${fdcHora(m.t)}</span>
+                    <div class="flex-1 min-w-0"><p class="font-semibold text-slate-800 truncate">${c.t}${m.detalle ? ' · ' + fdcEsc(m.detalle) : ''}</p><p class="text-[11px] text-slate-400">${fdcEsc(m.medio)}${m.origen === 'whatsapp' ? ' · pedido WhatsApp' : m.origen === 'mostrador' ? ' · mostrador' : ''}</p></div>
+                    <span class="font-black ${c.c}">${c.s < 0 ? '−' : ''}${fdcPesos(m.monto)}</span>
+                    <button type="button" data-borrar="${m.id}" class="w-7 h-7 rounded-lg text-slate-300 hover:text-red-600" title="Borrar"><i class="fa-solid fa-trash-can text-xs"></i></button></li>`; }).join('')}</ul></div>`;
+        }
+        // Rango del período elegido
+        function fdcCajaRango(per, ref) {
+            const d = new Date(ref), y = d.getFullYear(), m = d.getMonth();
+            if (per === 'mes') return [new Date(y, m, 1).getTime(), new Date(y, m + 1, 1).getTime(), d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })];
+            if (per === 'anio') return [new Date(y, 0, 1).getTime(), new Date(y + 1, 0, 1).getTime(), 'Año ' + y];
+            if (per === 'semana') { const ini = new Date(y, m, d.getDate() - ((d.getDay() + 6) % 7)); return [ini.getTime(), ini.getTime() + 7 * 864e5, 'Semana del ' + fdcFecha(ini)]; }
+            return [new Date(y, m, d.getDate()).getTime(), new Date(y, m, d.getDate() + 1).getTime(), fdcFecha(d)];
+        }
+        function fdcCajaRefInput(tipo) {
+            const d = fdcCajaRef, y = d.getFullYear(), mm = String(d.getMonth() + 1).padStart(2, '0'), dd = String(d.getDate()).padStart(2, '0');
+            if (tipo === 'mes') return `<input id="fdc-caja-ref" type="month" value="${y}-${mm}" class="${fdcCajaInp} !w-auto">`;
+            if (tipo === 'anio') return `<select id="fdc-caja-ref" class="${fdcCajaInp} !w-auto">${Array.from({ length: 6 }, (_, i) => new Date().getFullYear() - i).map(a => `<option value="${a}-01-01" ${a === y ? 'selected' : ''}>${a}</option>`).join('')}</select>`;
+            return `<input id="fdc-caja-ref" type="date" value="${y}-${mm}-${dd}" class="${fdcCajaInp} !w-auto">`;
+        }
+        function fdcCajaBalanceHTML() {
+            const [a, b, nom] = fdcCajaRango(fdcCajaPer, fdcCajaRef), movs = fdcCajaMovs(m => m.t >= a && m.t < b), r = fdcCajaResumen(movs);
+            const gastos = {}; movs.filter(m => m.clase === 'gasto').forEach(m => { const k = (m.detalle || 'Sin detalle').trim().toLowerCase(); gastos[k] = (gastos[k] || 0) + m.monto; });
+            const turnos = (fdcCajaDocs || []).filter(x => x.tipo === 'turno' && x.cierre && x.cierre >= a && x.cierre < b), dif = turnos.reduce((s, x) => s + (x.diferencia || 0), 0);
+            return `<div class="flex flex-wrap items-center gap-2">
+                    <select id="fdc-caja-per" class="${fdcCajaInp} !w-auto font-bold">${[['hoy', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']].map(([k, t]) => `<option value="${k}" ${k === fdcCajaPer ? 'selected' : ''}>${t}</option>`).join('')}</select>
+                    ${fdcCajaRefInput(fdcCajaPer === 'semana' ? 'hoy' : fdcCajaPer)}
+                    <span class="text-sm font-bold text-slate-600 capitalize">${nom}</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    ${fdcCajaKpi('Ventas', fdcPesos(r.venta), 'text-emerald-700')}${fdcCajaKpi('Otros ingresos', fdcPesos(r.ingreso), 'text-emerald-700')}${fdcCajaKpi('Gastos', fdcPesos(r.gasto), 'text-red-600')}${fdcCajaKpi('Resultado', fdcPesos(r.resultado), r.resultado < 0 ? 'text-red-600' : 'text-slate-900')}
+                    ${fdcCajaKpi('Cantidad de ventas', r.n)}${fdcCajaKpi('Ticket promedio', fdcPesos(r.n ? r.venta / r.n : 0))}${fdcCajaKpi('Retiros', fdcPesos(r.retiro), 'text-amber-700')}${fdcCajaKpi('Diferencias de caja', fdcPesos(dif), dif < 0 ? 'text-red-600' : dif > 0 ? 'text-emerald-700' : 'text-slate-900')}
+                </div>
+                <div class="grid sm:grid-cols-2 gap-3">
+                    <div class="bg-white rounded-2xl border border-slate-200 p-3"><p class="text-[11px] font-bold uppercase text-slate-400 mb-2">Ventas por medio de pago</p>
+                        ${FDC_MEDIOS.map(x => { const p = r.venta ? Math.round(r.medio[x] * 100 / r.venta) : 0; return `<div class="text-sm mb-2"><div class="flex justify-between"><span>${x}</span><b>${fdcPesos(r.medio[x])} <span class="text-slate-400 font-normal">${p}%</span></b></div><div class="h-2 bg-slate-100 rounded-full mt-1"><div class="h-2 bg-ice-500 rounded-full" style="width:${p}%"></div></div></div>`; }).join('')}</div>
+                    <div class="bg-white rounded-2xl border border-slate-200 p-3"><p class="text-[11px] font-bold uppercase text-slate-400 mb-2">Gastos por detalle</p>
+                        ${Object.keys(gastos).length ? Object.entries(gastos).sort((x, y) => y[1] - x[1]).slice(0, 10).map(([k, v]) => `<div class="flex justify-between text-sm py-1 border-b border-slate-50"><span class="capitalize truncate pr-2">${fdcEsc(k)}</span><b class="text-red-600">${fdcPesos(v)}</b></div>`).join('') : '<p class="text-xs text-slate-400">No hay gastos en este período.</p>'}</div>
+                </div>
+                ${fdcCajaMovListHTML(movs, 'Movimientos del período')}`;
+        }
+        // Matriz: filas por día, mes o año; columnas por medio de pago, gastos, retiros y resultado
+        function fdcCajaMatriz() {
+            const y = fdcCajaRef.getFullYear(), m = fdcCajaRef.getMonth(), filas = [];
+            if (fdcCajaHist === 'diario') { const n = new Date(y, m + 1, 0).getDate(); for (let d = 1; d <= n; d++) filas.push([String(d).padStart(2, '0') + '/' + String(m + 1).padStart(2, '0'), new Date(y, m, d).getTime(), new Date(y, m, d + 1).getTime()]); }
+            else if (fdcCajaHist === 'mensual') { for (let i = 0; i < 12; i++) filas.push([new Date(y, i, 1).toLocaleDateString('es-AR', { month: 'short' }).replace('.', ''), new Date(y, i, 1).getTime(), new Date(y, i + 1, 1).getTime()]); }
+            else { const ts = fdcCajaMovs().map(x => x.t), a0 = ts.length ? new Date(Math.min(...ts)).getFullYear() : new Date().getFullYear(); for (let a = a0; a <= new Date().getFullYear(); a++) filas.push([String(a), new Date(a, 0, 1).getTime(), new Date(a + 1, 0, 1).getTime()]); }
+            return filas.map(([nom, a, b]) => {
+                const movs = fdcCajaMovs(x => x.t >= a && x.t < b), r = fdcCajaResumen(movs);
+                const tur = (fdcCajaDocs || []).filter(x => x.tipo === 'turno' && x.apertura >= a && x.apertura < b);
+                return { nom, a, b, r, n: movs.length, tur, dif: tur.reduce((s, x) => s + (x.diferencia || 0), 0) };
+            });
+        }
+        function fdcCajaHistHTML() {
+            const filas = fdcCajaMatriz(), tot = fdcCajaResumen(fdcCajaMovs(x => filas.length && x.t >= filas[0].a && x.t < filas[filas.length - 1].b));
+            const td = 'px-2 py-1.5 text-right whitespace-nowrap', th = 'px-2 py-2 text-right whitespace-nowrap';
+            const fila = (nom, r, dif, cls) => `<tr class="${cls || ''}"><td class="px-2 py-1.5 font-bold text-slate-700 whitespace-nowrap sticky left-0 bg-inherit">${nom}</td><td class="${td} font-bold text-emerald-700">${r.venta ? fdcPesos(r.venta) : '–'}</td>${FDC_MEDIOS.map(x => `<td class="${td}">${r.medio[x] ? fdcPesos(r.medio[x]) : '–'}</td>`).join('')}<td class="${td} text-red-600">${r.gasto ? fdcPesos(r.gasto) : '–'}</td><td class="${td} text-amber-700">${r.retiro ? fdcPesos(r.retiro) : '–'}</td><td class="${td} font-black ${r.resultado < 0 ? 'text-red-600' : ''}">${r.venta || r.gasto || r.ingreso ? fdcPesos(r.resultado) : '–'}</td><td class="${td} ${dif < 0 ? 'text-red-600' : dif > 0 ? 'text-emerald-700' : 'text-slate-400'}">${dif ? fdcPesos(dif) : '–'}</td></tr>`;
+            const difTot = filas.reduce((s, f) => s + f.dif, 0);
+            const turnos = fdcCajaHist === 'diario' ? filas.flatMap(f => f.tur).sort((a, b) => b.apertura - a.apertura) : [];
+            return `<div class="flex flex-wrap items-center gap-2">
+                    <div class="flex bg-white border border-slate-200 rounded-xl p-1">${[['diario', 'Diario'], ['mensual', 'Mensual'], ['anual', 'Anual']].map(([k, t]) => `<button type="button" data-hist="${k}" class="px-3 py-1.5 rounded-lg text-sm font-bold ${k === fdcCajaHist ? 'bg-ice-600 text-white' : 'text-slate-500'}">${t}</button>`).join('')}</div>
+                    ${fdcCajaHist === 'diario' ? fdcCajaRefInput('mes') : fdcCajaHist === 'mensual' ? fdcCajaRefInput('anio') : ''}
+                    <button type="button" data-cx="csv" class="ml-auto px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-700"><i class="fa-solid fa-file-arrow-down mr-1"></i>Descargar</button>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+                    <table class="min-w-full text-xs">
+                        <thead class="bg-slate-100 text-slate-500 uppercase text-[10px]"><tr><th class="px-2 py-2 text-left sticky left-0 bg-slate-100">${fdcCajaHist === 'diario' ? 'Día' : fdcCajaHist === 'mensual' ? 'Mes' : 'Año'}</th><th class="${th}">Ventas</th>${FDC_MEDIOS.map(x => `<th class="${th}">${x === 'Mercado Pago' ? 'M. Pago' : x === 'Transferencia' ? 'Transf.' : x}</th>`).join('')}<th class="${th}">Gastos</th><th class="${th}">Retiros</th><th class="${th}">Resultado</th><th class="${th}">Dif. caja</th></tr></thead>
+                        <tbody class="divide-y divide-slate-100">${filas.map((f, i) => fila(f.nom, f.r, f.dif, (i % 2 ? 'bg-slate-50/60' : 'bg-white') + (fdcDia(f.a) === fdcDia(Date.now()) && fdcCajaHist === 'diario' ? ' !bg-ice-50' : ''))).join('')}</tbody>
+                        <tfoot class="border-t-2 border-slate-300">${fila('Total', tot, difTot, 'bg-slate-100 font-black')}</tfoot>
+                    </table>
+                </div>
+                ${fdcCajaHist === 'diario' ? `<div class="bg-white rounded-2xl border border-slate-200 overflow-hidden"><p class="px-3 py-2 text-[11px] font-bold uppercase text-slate-400 border-b border-slate-100">Aperturas y cierres del mes</p>
+                    ${turnos.length ? `<div class="overflow-x-auto"><table class="min-w-full text-xs"><thead class="text-slate-400 text-[10px] uppercase"><tr><th class="px-2 py-1.5 text-left">Apertura</th><th class="px-2 py-1.5 text-left">Cierre</th><th class="${th}">Inicial</th><th class="${th}">Esperado</th><th class="${th}">Contado</th><th class="${th}">Diferencia</th></tr></thead><tbody class="divide-y divide-slate-100">${turnos.map(t => `<tr><td class="px-2 py-1.5 whitespace-nowrap">${fdcFecha(t.apertura)} ${fdcHora(t.apertura)}</td><td class="px-2 py-1.5 whitespace-nowrap">${t.cierre ? fdcFecha(t.cierre) + ' ' + fdcHora(t.cierre) : '<b class="text-emerald-700">Abierta</b>'}</td><td class="${td}">${fdcPesos(t.inicial)}</td><td class="${td}">${t.cierre ? fdcPesos(t.esperado) : '–'}</td><td class="${td}">${t.cierre ? fdcPesos(t.contado) : '–'}</td><td class="${td} font-bold ${t.diferencia < 0 ? 'text-red-600' : t.diferencia > 0 ? 'text-emerald-700' : ''}">${t.cierre ? fdcPesos(t.diferencia) : '–'}</td></tr>${t.nota ? `<tr><td colspan="6" class="px-2 pb-2 text-[11px] text-slate-500">📝 ${fdcEsc(t.nota)}</td></tr>` : ''}`).join('')}</tbody></table></div>` : '<p class="p-3 text-xs text-slate-400">No hubo aperturas de caja en este mes.</p>'}</div>` : ''}`;
+        }
+        function fdcCajaCSV() {
+            const filas = fdcCajaMatriz(), head = ['Periodo', 'Ventas', ...FDC_MEDIOS, 'Otros ingresos', 'Gastos', 'Retiros', 'Resultado', 'Diferencia de caja'];
+            const lines = [head].concat(filas.map(f => [f.nom, f.r.venta, ...FDC_MEDIOS.map(x => f.r.medio[x]), f.r.ingreso, f.r.gasto, f.r.retiro, f.r.resultado, f.dif]));
+            const csv = '﻿' + lines.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+            const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+            a.download = 'caja-' + FDC_TIENDA + '-' + fdcCajaHist + '-' + fdcDia(fdcCajaRef.getTime()) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+        }
+        async function fdcCajaClick(e) {
+            const ov = document.getElementById('fdc-caja');
+            if (e.target === ov) return ov.remove();
+            const tab = e.target.closest('[data-tab]'); if (tab) { fdcCajaVista = tab.dataset.tab; return fdcCajaPintar(); }
+            const h = e.target.closest('[data-hist]'); if (h) { fdcCajaHist = h.dataset.hist; return fdcCajaPintar(); }
+            const cl = e.target.closest('[data-clase]'); if (cl) { window.__fdcClase = cl.dataset.clase; const m = document.getElementById('fdc-caja-monto'), v = m ? m.value : '', d = document.getElementById('fdc-caja-det'), dv = d ? d.value : ''; fdcCajaPintar(); const m2 = document.getElementById('fdc-caja-monto'); if (m2) { m2.value = v; m2.focus(); } const d2 = document.getElementById('fdc-caja-det'); if (d2) d2.value = dv; return; }
+            const br = e.target.closest('[data-borrar]');
+            if (br) { if (!confirm('¿Borrar este movimiento de la caja?')) return; await fdcCajaBorrar(br.dataset.borrar); fdcCajaPintar(); return showToast('Movimiento borrado.', 'info'); }
+            const b = e.target.closest('[data-cx]'); if (!b) return;
+            const a = b.dataset.cx;
+            if (a === 'cerrar') return ov.remove();
+            if (a === 'csv') return fdcCajaCSV();
+            if (a === 'abrir') {
+                if (fdcCajaAbierta()) return fdcCajaPintar();
+                b.disabled = true;
+                await fdcCajaGuardar({ tipo: 'turno', apertura: Date.now(), inicial: Math.max(0, Math.round(Number(document.getElementById('fdc-caja-ini').value) || 0)), cierre: null });
+                showToast('Caja abierta 🟢', 'success'); return fdcCajaPintar();
+            }
+            if (a === 'mov') {
+                const monto = Math.round(Number(document.getElementById('fdc-caja-monto').value) || 0);
+                if (monto <= 0) { showToast('Escribí el monto.', 'warning'); return document.getElementById('fdc-caja-monto').focus(); }
+                b.disabled = true;
+                await fdcCajaMov({ clase: window.__fdcClase || 'venta', monto, medio: document.getElementById('fdc-caja-medio').value, detalle: document.getElementById('fdc-caja-det').value.trim(), origen: 'caja' });
+                showToast(FDC_CLASES[window.__fdcClase || 'venta'].t + ' registrada.', 'success'); return;
+            }
+            if (a === 'cerrarcaja') {
+                const ab = fdcCajaAbierta(); if (!ab) return fdcCajaPintar();
+                const r = fdcCajaResumen(fdcCajaMovs(m => m.turno === ab.id)), esperado = (ab.inicial || 0) + r.efectivo;
+                const box = document.getElementById('fdc-caja-body');
+                box.insertAdjacentHTML('afterbegin', `<div id="fdc-caja-cierre" class="bg-white rounded-2xl border-2 border-slate-900 p-4 space-y-3">
+                    <p class="font-black text-slate-900">Cerrar la caja</p>
+                    <div class="grid grid-cols-2 gap-2 text-sm"><span class="text-slate-500">Efectivo inicial</span><b class="text-right">${fdcPesos(ab.inicial)}</b><span class="text-slate-500">Ventas totales</span><b class="text-right">${fdcPesos(r.venta)}</b><span class="text-slate-500">Efectivo que debería haber</span><b class="text-right text-lg">${fdcPesos(esperado)}</b></div>
+                    <label class="block text-xs font-bold text-slate-500">EFECTIVO CONTADO ($)<input id="fdc-caja-cont" type="number" min="0" step="50" inputmode="numeric" class="${fdcCajaInp} mt-1 text-lg font-bold" placeholder="${Math.round(esperado)}"></label>
+                    <p id="fdc-caja-dif" class="text-sm font-bold text-slate-500">Contá el efectivo del cajón y escribilo.</p>
+                    <input id="fdc-caja-nota" maxlength="140" placeholder="Nota del cierre (opcional)" class="${fdcCajaInp}">
+                    <div class="flex gap-2"><button type="button" data-cx="cancelcierre" class="flex-1 py-2.5 border border-slate-300 rounded-xl text-sm font-bold text-slate-600">Cancelar</button><button type="button" data-cx="okcierre" class="flex-1 py-2.5 bg-slate-900 text-white rounded-xl text-sm font-bold">Confirmar cierre</button></div>
+                </div>`);
+                const ci = document.getElementById('fdc-caja-cont');
+                ci.addEventListener('input', () => { const d = Math.round(Number(ci.value) || 0) - esperado, p = document.getElementById('fdc-caja-dif'); p.className = 'text-sm font-bold ' + (d < 0 ? 'text-red-600' : d > 0 ? 'text-emerald-700' : 'text-slate-700'); p.textContent = d === 0 ? 'La caja cierra justa ✔' : (d < 0 ? 'Falta ' : 'Sobra ') + fdcPesos(Math.abs(d)); });
+                ci.focus(); box.scrollTop = 0; return;
+            }
+            if (a === 'cancelcierre') return fdcCajaPintar();
+            if (a === 'okcierre') {
+                const ab = fdcCajaAbierta(); if (!ab) return fdcCajaPintar();
+                const txt = document.getElementById('fdc-caja-cont').value;
+                if (txt === '') { showToast('Escribí el efectivo contado.', 'warning'); return document.getElementById('fdc-caja-cont').focus(); }
+                const r = fdcCajaResumen(fdcCajaMovs(m => m.turno === ab.id)), esperado = Math.round((ab.inicial || 0) + r.efectivo), contado = Math.round(Number(txt) || 0);
+                b.disabled = true;
+                await fdcCajaGuardar(Object.assign({}, ab, { cierre: Date.now(), esperado, contado, diferencia: contado - esperado, ventas: r.venta, gastos: r.gasto, retiros: r.retiro, medios: r.medio, nota: document.getElementById('fdc-caja-nota').value.trim() }));
+                showToast('Caja cerrada. ' + (contado === esperado ? 'Cerró justa.' : (contado < esperado ? 'Faltaron ' : 'Sobraron ') + fdcPesos(Math.abs(contado - esperado)) + '.'), contado < esperado ? 'warning' : 'success');
+                return fdcCajaPintar();
+            }
         }
 
         /* ===== Imágenes para WhatsApp: una placa por producto, armada en el celular ===== */
