@@ -5108,7 +5108,7 @@ function vgOlvideDialog(o){
                 }
                 const d = sn.data() || {}, keep = {};
                 // Heladería y Tienda son apps separadas: cada cuenta se abre solo en la suya
-                if (/^\/(heladeria|tienda)(\/|$)/.test(location.pathname) && FDC_SLUG !== 'flor-del-ceibo' && !!FDC_HEL !== (d.rubro === 'heladeria')) {
+                if (/^\/(heladeria|tienda)(\/|$)/.test(location.pathname) && !!FDC_HEL !== (d.rubro === 'heladeria')) {
                     location.replace((d.rubro === 'heladeria' ? '/heladeria/' : '/tienda/') + '?t=' + encodeURIComponent(FDC_SLUG));
                     return;
                 }
