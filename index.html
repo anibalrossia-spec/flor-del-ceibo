@@ -1572,7 +1572,7 @@
             if (!FDC_SLUG) { fdcPlatform(tab === 'acceso' ? 'acceso' : 'inicio'); return; }
             ['view-platform', 'view-acceso'].forEach(id => { const v = document.getElementById(id); if (v) v.classList.add('hidden'); });
             if (tab === 'admin' && (!currentUser || currentUser.role !== 'admin')) tab = 'home';
-            try { localStorage.setItem(fdcKey('fdc_tab'), tab); } catch (e) {}
+            // Al actualizar la página se vuelve siempre a la portada de la tienda (no se recuerda la pestaña)
 
             viewHome.classList.toggle('hidden', tab !== 'home');
             viewStore.classList.toggle('hidden', tab !== 'store');
@@ -5128,7 +5128,8 @@ function vgOlvideDialog(o){
                 switchTab('store');
                 if (!currentUser) setTimeout(() => { try { openClientModal(); } catch (e) {} }, 400);
             } else {
-                try { const lt = localStorage.getItem(fdcKey('fdc_tab')); if (lt === 'store' || lt === 'admin') switchTab(lt); } catch (e) {}
+                // Solo después de ingresar (o de entrar desde soporte) se abre el panel; al actualizar, la portada de la tienda
+                try { const lt = localStorage.getItem(fdcKey('fdc_tab')); localStorage.removeItem(fdcKey('fdc_tab')); if (lt === 'admin') switchTab('admin'); else switchTab('home'); window.scrollTo(0, 0); } catch (e) {}
             }
         }
         function fdcHeaderMode(plataforma) {
