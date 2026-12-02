@@ -5107,6 +5107,11 @@ function vgOlvideDialog(o){
                     return;
                 }
                 const d = sn.data() || {}, keep = {};
+                // Heladería y Tienda son apps separadas: cada cuenta se abre solo en la suya
+                if (/^\/(heladeria|tienda)(\/|$)/.test(location.pathname) && FDC_SLUG !== 'flor-del-ceibo' && !!FDC_HEL !== (d.rubro === 'heladeria')) {
+                    location.replace((d.rubro === 'heladeria' ? '/heladeria/' : '/tienda/') + '?t=' + encodeURIComponent(FDC_SLUG));
+                    return;
+                }
                 ['nombre', 'descripcion', 'whatsapp', 'whatsapp2', 'ciudad', 'zona', 'minimo', 'pagos', 'logo', 'publico', 'cobro', 'mpLink', 'mpAlias'].forEach(k => { if (d[k] !== undefined && d[k] !== null && d[k] !== '') keep[k] = d[k]; });
                 if (d.minimo === 0) keep.minimo = 0;
                 FDC_STORE = Object.assign({}, FDC_DEFAULTS[FDC_SLUG === 'flor-del-ceibo' ? 'flor-del-ceibo' : 'nueva'], keep);
@@ -5520,13 +5525,15 @@ function vgOlvideDialog(o){
                 const sn = slug ? await FDB.collection('tiendas').doc(slug).get() : null;
                 if (!sn || !sn.exists) throw new Error('tienda');
                 const d = sn.data() || {};
+                if (FDC_HEL && d.rubro !== 'heladeria') throw new Error('rubro');
                 const email = d.adminEmail || (slug === 'flor-del-ceibo' ? FDC_ADMIN_EMAIL : slug + FDC_DOMINIO);
                 try { await FAUTH.signInWithEmailAndPassword(email, pass); }
                 catch (x) { throw new Error(/network/.test((x && x.code) || '') ? 'red' : 'clave'); }
                 fdcEnterAdmin(slug, d.nombre || (FDC_DEFAULTS[slug] || {}).nombre || nombre, email);
             } catch (x) {
                 btn.disabled = false; btn.textContent = 'Ingresar';
-                err.textContent = x.message === 'tienda' ? 'No encontramos una tienda con ese nombre. Revisalo o creá tu tienda.'
+                err.textContent = x.message === 'rubro' ? 'Esa cuenta es de VentiunGo Tienda, no de Heladería. Entrá desde ventiungo.ar/tienda.'
+                    : x.message === 'tienda' ? (FDC_HEL ? 'No encontramos una heladería con ese nombre. Revisalo o creá tu heladería.' : 'No encontramos una tienda con ese nombre. Revisalo o creá tu tienda.')
                     : x.message === 'clave' ? 'La contraseña no es correcta.' : 'No se pudo conectar. Revisá la conexión y probá de nuevo.';
             }
         }
