@@ -5414,10 +5414,11 @@ function vgOlvideDialog(o){
         }
         function fdcSopSubs() { if (window.VGSubs && FDB) VGSubs.listAll(FDB, 'flordelceibo').then(m => { FDC_SOP.subs = m; fdcSopLista(); }, () => {}); }
         function fdcSopSub(id) { const t = FDC_SOP.list.find(x => x.id === id); if (t && window.VGSubs) VGSubs.admin({ db: FDB, app: 'flordelceibo', sid: 'fdc-' + id, nombre: t.nombre, onChange: fdcSopSubs }); }
+        function fdcSopSalir() { try { if (FAUTH) FAUTH.signOut(); } catch (e) {} try { localStorage.removeItem('fdc_admin_tienda'); } catch (e) {} setTimeout(() => { location.href = location.pathname; }, 300); }
         function fdcSopPrecios() { if (window.VGSubs && FDB) VGSubs.plansEditor(FDB); }
         async function fdcSoporteTiendas() {
             const va = document.getElementById('view-acceso'), cosa = FDC_HEL ? 'heladería' : 'tienda';
-            va.innerHTML = `<div class="max-w-xl mx-auto space-y-4"><p class="text-ice-600 font-bold text-xs uppercase tracking-widest">Soporte VentiunGo</p><h2 class="text-3xl font-extrabold text-slate-900">Elegí la ${cosa}</h2><p class="text-sm text-slate-500">Buscala y tocá <b>Entrar</b>. Con 💳 ves y registrás su suscripción.</p>`
+            va.innerHTML = `<div class="max-w-xl mx-auto space-y-4"><div class="flex items-center justify-between gap-3"><p class="text-ice-600 font-bold text-xs uppercase tracking-widest">Soporte VentiunGo</p><button type="button" onclick="fdcSopSalir()" class="shrink-0 px-3 py-2 rounded-xl border border-red-200 bg-red-50 text-red-600 text-sm font-bold hover:bg-red-100">Cerrar sesión</button></div><h2 class="text-3xl font-extrabold text-slate-900">Elegí la ${cosa}</h2><p class="text-sm text-slate-500">Buscala y tocá <b>Entrar</b>. Con 💳 ves y registrás su suscripción.</p>`
                 + `<button type="button" onclick="fdcSopPrecios()" class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-sm font-bold text-slate-800">💲 Precios y links de pago</button>`
                 + `<label class="flex items-center gap-2 bg-white border border-slate-200 rounded-2xl px-4 shadow-sm"><span aria-hidden="true">🔍</span><input id="fdc-sop-q" type="search" oninput="FDC_SOP.q=this.value;fdcSopLista()" placeholder="Buscar ${cosa}…" autocomplete="off" class="flex-1 min-w-0 py-3 bg-transparent outline-none text-sm text-slate-900"></label>`
                 + `<p id="fdc-sop-n" class="text-xs text-slate-500"></p><div id="fdc-sop-list" class="space-y-2"><p class="text-sm text-slate-400">Cargando…</p></div></div>`;
