@@ -5401,16 +5401,33 @@ function vgOlvideDialog(o){
             const fc = document.getElementById('fdc-f-crear'); if (fc) fc.addEventListener('submit', fdcCrearTienda);
             if (FDC_HEL) fdcHelTextos(va);
         }
-        // Soporte: lista de todas las tiendas para entrar a administrar (cambiar clave, suscripción, etc.)
+        // Soporte: lista de todas las tiendas (con buscador, precios y suscripción) para entrar a la que se elige
+        let FDC_SOP = { list: [], subs: null, q: '' };
+        function fdcSopNorm(x) { return String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+        function fdcSopLista() {
+            const el = document.getElementById('fdc-sop-list'); if (!el) return;
+            const cosas = FDC_HEL ? 'heladerías' : 'tiendas', q = fdcSopNorm(FDC_SOP.q), all = FDC_SOP.list;
+            const l = q ? all.filter(t => fdcSopNorm(t.nombre + ' ' + t.zona + ' ' + t.id).indexOf(q) >= 0) : all;
+            const n = document.getElementById('fdc-sop-n');
+            if (n) n.textContent = q ? (l.length ? l.length + ' de ' + all.length + ' ' + cosas : 'No hay ' + cosas + ' con “' + FDC_SOP.q + '”') : all.length ? all.length + ' ' + (all.length === 1 ? (FDC_HEL ? 'heladería' : 'tienda') : cosas) : '';
+            el.innerHTML = l.map(t => `<div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 flex items-center gap-3">${fdcLogoHTML(t, t.id, 44)}<span class="min-w-0 flex-1"><span class="block font-extrabold text-slate-900 truncate">${fdcEsc(t.nombre)}</span>${t.zona ? `<span class="block text-xs text-slate-500 truncate">${fdcEsc(t.zona)}</span>` : ''}<span class="block mt-1">${FDC_SOP.subs ? VGSubs.badge(FDC_SOP.subs['fdc-' + t.id]) : ''}</span></span><button type="button" onclick="fdcSopSub('${fdcEsc(t.id)}')" title="Suscripción" aria-label="Suscripción de ${fdcEsc(t.nombre)}" class="shrink-0 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-base">💳</button><button type="button" onclick="fdcSoporteEntrar('${fdcEsc(t.id)}')" class="shrink-0 px-4 py-2 rounded-xl bg-ice-600 hover:bg-ice-700 text-white text-sm font-bold">Entrar</button></div>`).join('') || (all.length ? '' : '<p class="text-sm text-slate-400">No hay ' + cosas + ' todavía.</p>');
+        }
+        function fdcSopSubs() { if (window.VGSubs && FDB) VGSubs.listAll(FDB, 'flordelceibo').then(m => { FDC_SOP.subs = m; fdcSopLista(); }, () => {}); }
+        function fdcSopSub(id) { const t = FDC_SOP.list.find(x => x.id === id); if (t && window.VGSubs) VGSubs.admin({ db: FDB, app: 'flordelceibo', sid: 'fdc-' + id, nombre: t.nombre, onChange: fdcSopSubs }); }
+        function fdcSopPrecios() { if (window.VGSubs && FDB) VGSubs.plansEditor(FDB); }
         async function fdcSoporteTiendas() {
-            const va = document.getElementById('view-acceso');
-            va.innerHTML = '<div class="max-w-xl mx-auto space-y-4"><p class="text-ice-600 font-bold text-xs uppercase tracking-widest">Soporte VentiunGo</p><h2 class="text-3xl font-extrabold text-slate-900">Elegí la tienda</h2><div id="fdc-sop-list" class="space-y-2"><p class="text-sm text-slate-400">Cargando tiendas…</p></div></div>';
+            const va = document.getElementById('view-acceso'), cosa = FDC_HEL ? 'heladería' : 'tienda';
+            va.innerHTML = `<div class="max-w-xl mx-auto space-y-4"><p class="text-ice-600 font-bold text-xs uppercase tracking-widest">Soporte VentiunGo</p><h2 class="text-3xl font-extrabold text-slate-900">Elegí la ${cosa}</h2><p class="text-sm text-slate-500">Buscala y tocá <b>Entrar</b>. Con 💳 ves y registrás su suscripción.</p>`
+                + `<button type="button" onclick="fdcSopPrecios()" class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-sm font-bold text-slate-800">💲 Precios y links de pago</button>`
+                + `<label class="flex items-center gap-2 bg-white border border-slate-200 rounded-2xl px-4 shadow-sm"><span aria-hidden="true">🔍</span><input id="fdc-sop-q" type="search" oninput="FDC_SOP.q=this.value;fdcSopLista()" placeholder="Buscar ${cosa}…" autocomplete="off" class="flex-1 min-w-0 py-3 bg-transparent outline-none text-sm text-slate-900"></label>`
+                + `<p id="fdc-sop-n" class="text-xs text-slate-500"></p><div id="fdc-sop-list" class="space-y-2"><p class="text-sm text-slate-400">Cargando…</p></div></div>`;
             try {
                 const q = await FDB.collection('tiendas').get(), list = [];
-                q.forEach(d => { const x = d.data() || {}; list.push({ id: d.id, nombre: x.nombre || (FDC_DEFAULTS[d.id] || {}).nombre || d.id, zona: x.zona || (FDC_DEFAULTS[d.id] || {}).zona || '', logo: x.logo || '' }); });
+                q.forEach(d => { const x = d.data() || {}; if (!!FDC_HEL !== (x.rubro === 'heladeria')) return; list.push({ id: d.id, nombre: x.nombre || (FDC_DEFAULTS[d.id] || {}).nombre || d.id, zona: x.zona || (FDC_DEFAULTS[d.id] || {}).zona || '', logo: x.logo || '' }); });
                 list.sort((a, b) => a.nombre.localeCompare(b.nombre));
-                document.getElementById('fdc-sop-list').innerHTML = list.map(t => `<button type="button" onclick="fdcSoporteEntrar('${fdcEsc(t.id)}')" class="w-full text-left bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex items-center gap-3 hover:border-ice-400">${fdcLogoHTML(t, t.id, 44)}<span class="min-w-0"><span class="block font-extrabold text-slate-900 truncate">${fdcEsc(t.nombre)}</span><span class="block text-xs text-slate-500 truncate">${fdcEsc(t.zona)}</span></span></button>`).join('') || '<p class="text-sm text-slate-400">No hay tiendas todavía.</p>';
-            } catch (e) { document.getElementById('fdc-sop-list').innerHTML = '<p class="text-sm text-red-600">No se pudo cargar la lista de tiendas.</p>'; }
+                FDC_SOP = { list, subs: null, q: '' };
+                fdcSopLista(); fdcSopSubs();
+            } catch (e) { document.getElementById('fdc-sop-list').innerHTML = '<p class="text-sm text-red-600">No se pudo cargar la lista.</p>'; }
         }
         function fdcSoporteEntrar(slug) {
             const k = slug === 'flor-del-ceibo' ? '' : '__' + slug;
