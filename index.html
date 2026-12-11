@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VentiunGo - Flor Del Ceibo</title>
-    <!-- Tailwind CSS CDN -->
+    <!-- Estilos propios (por si no carga el CDN de Tailwind) + Tailwind CSS CDN -->
+    <script>document.write('<link rel="stylesheet" href="' + (/^\/heladeria(\/|$)/.test(location.pathname) ? 'tw-heladeria.css' : 'tw-tienda.css') + '">');</script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
